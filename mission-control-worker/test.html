@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mission Control Worker Test</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #0a0a0a;
+            color: #e0e0e0;
+        }
+        .test-section {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #4a9eff;
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover {
+            background: #357abd;
+        }
+        .result {
+            background: #0a0a0a;
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 15px;
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        .success {
+            border-color: #52c41a;
+            color: #52c41a;
+        }
+        .error {
+            border-color: #ff4d4f;
+            color: #ff4d4f;
+        }
+        h1 {
+            color: #4a9eff;
+        }
+        .model-info {
+            color: #888;
+            font-size: 11px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Mission Control Worker v2.0 Test Suite</h1>
+    
+    <div class="test-section">
+        <h2>1. Health Check</h2>
+        <button onclick="testHealth()">Test Health Endpoint</button>
+        <div id="health-result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>2. Agent Chat Test</h2>
+        <select id="agent-select">
+            <option value="fred">Fred Smart (Claude Opus)</option>
+            <option value="milo">Milo Hoffman (DeepSeek)</option>
+            <option value="bridget">Bridget Thomas (Claude Sonnet)</option>
+            <option value="taylor">Taylor Monroe (Claude Haiku)</option>
+        </select>
+        <button onclick="testChat()">Test Chat</button>
+        <button onclick="testTaskContext()">Test with Tasks</button>
+        <div id="chat-result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>3. Cost Analysis</h2>
+        <button onclick="testAllAgents()">Test All Agents (Warning: Uses tokens)</button>
+        <div id="cost-result"></div>
+    </div>
+
+    <script>
+        const WORKER_URL = 'https://mission-control-production.ryan-glomboske.workers.dev';
+        // const WORKER_URL = 'http://localhost:8787'; // For local testing
+
+        async function testHealth() {
+            const resultDiv = document.getElementById('health-result');
+            resultDiv.className = 'result';
+            resultDiv.textContent = 'Testing...';
+            
+            try {
+                const response = await fetch(`${WORKER_URL}/health`);
+                const data = await response.json();
+                
+                resultDiv.className = 'result success';
+                resultDiv.textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.textContent = `Error: ${error.message}`;
+            }
+        }
+
+        async function testChat() {
+            const agent = document.getElementById('agent-select').value;
+            const resultDiv = document.getElementById('chat-result');
+            resultDiv.className = 'result';
+            resultDiv.textContent = 'Sending message...';
+            
+            try {
+                const response = await fetch(`${WORKER_URL}/chat/${agent}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: "Hello! Can you introduce yourself and tell me what you're working on?",
+                        history: []
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    resultDiv.className = 'result success';
+                    resultDiv.innerHTML = `<strong>Response:</strong>\n${data.response}\n\n` +
+                        `<div class="model-info">Model: ${data.model}\n` +
+                        `Tokens: ${data.usage.total_tokens}\n` +
+                        `Cost: $${data.usage.cost.toFixed(6)}</div>`;
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `Error: ${data.error}`;
+                }
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.textContent = `Error: ${error.message}`;
+            }
+        }
+
+        async function testTaskContext() {
+            const agent = document.getElementById('agent-select').value;
+            const resultDiv = document.getElementById('chat-result');
+            resultDiv.className = 'result';
+            resultDiv.textContent = 'Testing task context...';
+            
+            const testTask = {
+                id: 'test-1',
+                title: 'Test OpenRouter Integration',
+                description: 'Verify the new dual-provider setup is working correctly',
+                priority: 'high',
+                status: 'inprogress'
+            };
+            
+            try {
+                const response = await fetch(`${WORKER_URL}/chat/${agent}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: "What action items do you currently have assigned?",
+                        tasks: [testTask]
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    resultDiv.className = 'result success';
+                    resultDiv.innerHTML = `<strong>Response:</strong>\n${data.response}\n\n` +
+                        `<div class="model-info">Model: ${data.model}\n` +
+                        `Tokens: ${data.usage.total_tokens}\n` +
+                        `Cost: $${data.usage.cost.toFixed(6)}\n\n` +
+                        `Task was: ${testTask.title}</div>`;
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `Error: ${data.error}`;
+                }
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.textContent = `Error: ${error.message}`;
+            }
+        }
+
+        async function testAllAgents() {
+            const resultDiv = document.getElementById('cost-result');
+            resultDiv.className = 'result';
+            resultDiv.textContent = 'Testing all agents... This will take a minute.';
+            
+            const agents = ['fred', 'milo', 'bridget', 'taylor', 'kori', 'maya'];
+            let totalCost = 0;
+            let results = [];
+            
+            for (const agent of agents) {
+                try {
+                    const response = await fetch(`${WORKER_URL}/chat/${agent}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message: "Say hello in 10 words or less.",
+                            history: []
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    if (data.success) {
+                        totalCost += data.usage.cost;
+                        results.push(`${agent}: $${data.usage.cost.toFixed(6)} (${data.model})`);
+                    }
+                } catch (error) {
+                    results.push(`${agent}: ERROR - ${error.message}`);
+                }
+            }
+            
+            resultDiv.className = 'result success';
+            resultDiv.textContent = results.join('\n') + 
+                `\n\nTotal cost for ${agents.length} messages: $${totalCost.toFixed(6)}` +
+                `\nProjected monthly cost (1000 msgs/agent): $${(totalCost * 1000 / agents.length).toFixed(2)}`;
+        }
+
+        // Run health check on load
+        window.onload = () => testHealth();
+    </script>
+</body>
+</html>
